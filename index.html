@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payments Test Sandbox</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="An invoice payment sandbox for a software testing exercise.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* layout: fixed sidebar + one working view at a time; the visual layer near the end of the page applies the design system */
+:root{color-scheme:light;--bg:#f6f9fc;--surface:#ffffff;--raised:#f6f9fc;--cream:#f5e9d4;--ink:#0d253d;--ink2:#273951;--muted:#64748d;--line:#e3e8ee;--line-input:#a8c3de;--accent:#533afd;--accent-deep:#4434d4;--accent-press:#2e2b8c;--accent-ink:#ffffff;--accent-soft:#efeefe;--tag:#b9b9f9;--dark:#1c1e54;--good:#0e6b43;--good-soft:#dcf3e6;--warn:#8a5a00;--warn-soft:#fbeed1;--bad:#b3261e;--bad-soft:#fde4e1;--info:#4434d4;--info-soft:#dcdcfc;--code-bg:#0d253d;--code-ink:#dfe8f2;--shadow1:rgba(0,55,112,.08) 0 1px 3px;--shadow2:rgba(0,55,112,.08) 0 8px 24px,rgba(0,55,112,.04) 0 2px 6px;--sans:"Inter","SF Pro Display",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans)}
+h1,h2,h3,p{margin:0}
+h1,h2,h3{text-wrap:balance}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono{font-family:var(--mono);font-size:13px}
+.muted{color:var(--muted)}
+.num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100%}
+.side{background:var(--surface);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh}
+.brand{font-weight:600;font-size:17px;padding:0 10px}
+.brand small{display:block;font-weight:500;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--warn);margin-top:2px}
+.nav{border:0;background:none;text-align:left;padding:8px 10px;border-radius:6px;cursor:pointer;font-weight:500;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.nav:hover{background:var(--raised)}
+.nav[aria-current="page"]{background:var(--accent-soft);color:var(--ink)}
+.nav .count{font-size:12px;font-variant-numeric:tabular-nums}
+.side .spacer{flex:1}
+.side .note{font-size:12px;color:var(--muted);padding:0 10px 8px}
+main{padding:24px clamp(16px,3vw,36px) 56px;min-width:0}
+.view{display:none;max-width:1000px}
+.view.on{display:flex;flex-direction:column;gap:16px}
+.view>header h1{font-size:22px;font-weight:600}
+.view>header p{color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:7px 14px;cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.small{padding:4px 10px;font-size:13px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+input,select{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-width:0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th{font-size:12px;font-weight:600;color:var(--muted);text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+th.num{text-align:right}
+.pill{display:inline-block;font-size:12px;font-weight:600;border-radius:99px;padding:2px 10px;white-space:nowrap}
+.pill.good{background:var(--good-soft);color:var(--good)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.pill.info{background:var(--info-soft);color:var(--info)}
+.pill.plain{background:var(--raised);color:var(--muted)}
+.empty{color:var(--muted);padding:22px 6px;text-align:center}
+.msg{font-size:14px;min-height:1.4em}
+.msg.err{color:var(--bad)}
+.msg.ok{color:var(--good)}
+.link{border:0;background:none;padding:0;color:var(--accent);cursor:pointer;font-family:var(--mono);font-size:13px;text-decoration:underline}
+@media (max-width:760px){
+  .app{grid-template-columns:minmax(0,1fr)}
+  .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;align-items:center;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}
+  .brand{width:100%;padding:0 4px 6px}
+  .side .spacer,.side .note{display:none}
+}
+</style>
+<div class="app">
+<aside class="side">
+  <div class="brand">Payments Sandbox<small>SDET test challenge</small></div>
+  <div style="height:10px"></div>
+  <button class="nav" type="button" data-view="brief" aria-current="page">Brief</button>
+  <button class="nav" type="button" data-view="invoices">Invoices<span class="count" id="n-inv">0</span></button>
+  <button class="nav" type="button" data-view="transactions">Transactions<span class="count" id="n-tx">0</span></button>
+  <button class="nav" type="button" data-view="network">Network calls<span class="count" id="n-net">0</span></button>
+  <button class="nav" type="button" data-view="logs">Server log<span class="count" id="n-log">0</span></button>
+  <div class="spacer"></div>
+  <div class="note">Test environment. No real money moves. Reloading the page clears everything.</div>
+  <button class="btn small" type="button" id="reset-btn">Reset sandbox</button>
+</aside>
+<main>
+
+<style>
+.brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.brief-grid h3{font-size:15px;margin-bottom:6px}
+.brief-grid ul{margin:0;padding-left:18px}
+.brief-grid li{margin:4px 0}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.flow span{border:1px solid var(--line);border-radius:6px;padding:5px 10px;background:var(--raised);font-family:var(--mono);font-size:13px}
+.flow i{color:var(--muted);font-style:normal}
+</style>
+<section class="view on" id="v-brief">
+  <div class="hero"><span class="eyebrow">SDET test challenge</span><h1>Find what is broken in how we take payments.</h1><p>This is a small invoice payment system with defects planted in it. Some things are broken. Some only look broken. We are not telling you how many.</p><button class="btn primary" type="button" data-go="invoices">Start with an invoice</button></div>
+  <div class="card">
+    <h3>How this sandbox works</h3>
+    <div class="flow"><span>initiate</span><i>then</i><span>confirm</span><i>then</i><span>verify</span><i>and about 30 seconds later</i><span>webhook</span></div>
+    <ul class="plain">
+      <li><b>Invoices.</b> Create an invoice with an amount in USD or JPY. Pay or refund it from its row.</li>
+      <li><b>Paying.</b> Pay now sends three calls in order: initiate, confirm, verify. The provider's webhook arrives about 30 seconds after the card is processed.</li>
+      <li><b>Transactions.</b> Each payment creates one transaction, starting as Pending. A call that is rejected or declined marks it Failed. Only Verify or the webhook can mark it Succeeded.</li>
+      <li><b>Network conditions.</b> In the pay window, each of the three calls can be set to Allow, Block (it never reaches the server) or Timeout (the server processes it, but the response is lost). The setting stays until you change it.</li>
+      <li><b>Retry.</b> After a payment you can send it again with the same idempotency key.</li>
+      <li><b>Test cards.</b> They are listed in the pay window.</li>
+      <li><b>Trace IDs.</b> Every payment attempt and refund has one. Use it to search the server log.</li>
+      <li><b>Data.</b> Everything lives in this browser tab. Reloading clears it.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>Three levels</h3>
+    <p class="muted" style="max-width:78ch">Work through them in order. Each level has defects to find. Later levels are harder and count for more.</p>
+    <div class="tiles" style="margin-top:16px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+      <div class="tile"><span>Level 1</span><b>Amounts and totals</b><p>Every call on Allow. Pay, refund, and read the Transactions page.</p></div>
+      <div class="tile cream"><span>Level 2</span><b>Failures and network problems</b><p>The failing test cards, both currencies, Block and Timeout.</p></div>
+      <div class="tile featured"><span>Level 3</span><b>Webhook and retries</b><p>The delayed webhook, and retrying a payment.</p></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>How to submit</h3>
+    <ul class="plain">
+      <li>Send your resume and your findings in one LinkedIn message to the person who shared this link with you.</li>
+      <li>Before you start, write down the payment scenarios you plan to test, in priority order, and include that list.</li>
+      <li>One report per defect, grouped by level: title, steps, expected vs actual, trace ID, evidence from at least two places, severity.</li>
+      <li>For each level, the scenarios that passed.</li>
+      <li>Three lines on where AI helped you and what you corrected or rejected.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="view" id="v-invoices">
+  <header><h1>Invoices</h1><p>Create an invoice, then pay it from its row.</p></header>
+  <form class="card composer" id="inv-form" novalidate>
+    <div class="composer-head"><h2>New invoice</h2><p class="muted">It appears at the top of the list below, ready to pay.</p></div>
+    <div class="composer-row">
+      <label class="f" for="f-amount">Amount
+        <span class="amount"><span class="amount-cur" id="f-cur-label">USD</span><input id="f-amount" inputmode="decimal" autocomplete="off" placeholder="0.00"></span>
+      </label>
+      <div class="f"><span id="f-cur-title">Currency</span>
+        <div class="seg" role="radiogroup" aria-labelledby="f-cur-title">
+          <label><input type="radio" name="f-cur" id="f-cur-usd" value="USD" checked>USD</label>
+          <label><input type="radio" name="f-cur" id="f-cur-jpy" value="JPY">JPY</label>
+        </div>
+      </div>
+      <button class="btn primary" type="submit">Create invoice</button>
+    </div>
+    <div class="msg" id="inv-msg" role="status"></div>
+  </form>
+  <div class="card scroll" id="inv-table"></div>
+</section>
+
+<style>
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.tile b{display:block;font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+.tile span{font-size:12px;color:var(--muted)}
+</style>
+<section class="view" id="v-transactions">
+  <header><h1>Transactions</h1><p>One row per payment or refund, newest first. Times are IST.</p></header>
+  <div class="tiles">
+    <div class="tile"><b id="k-usd">$0.00</b><span>Total collected (USD)</span></div>
+    <div class="tile"><b id="k-jpy">JPY 0</b><span>Total collected (JPY)</span></div>
+    <div class="tile"><b id="k-pend">0</b><span>Pending</span></div>
+    <div class="tile"><b id="k-ok">0</b><span>Succeeded</span></div>
+    <div class="tile"><b id="k-fail">0</b><span>Failed</span></div>
+    <div class="tile"><b id="k-ref">0</b><span>Refunds</span></div>
+  </div>
+  <div class="card scroll" id="tx-table"></div>
+</section>
+
+<style>
+.attempt{background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.attempt>summary{cursor:pointer;padding:12px 16px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.attempt>summary b{font-weight:600}
+.call{border-top:1px solid var(--line);padding:10px 16px}
+.call-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.call-head .path{font-family:var(--mono);font-size:13px;font-weight:500}
+pre{margin:6px 0 0;background:var(--code-bg);color:var(--code-ink);font:12.5px/1.55 var(--mono);padding:10px 12px;border-radius:6px;overflow-x:auto;white-space:pre}
+.lbl{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+</style>
+<section class="view" id="v-network">
+  <header><h1>Network calls</h1><p>Grouped by payment attempt, newest first. Times are UTC.</p></header>
+  <div id="net-list" style="display:flex;flex-direction:column;gap:12px"></div>
+</section>
+
+<section class="view" id="v-logs">
+  <header><h1>Server log</h1><p>What the server recorded. Every payment attempt and refund has a trace ID. Times are UTC.</p></header>
+  <div class="card logbar">
+    <form class="search" id="log-form" novalidate>
+      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13.5 13.5 18 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <label class="sr" for="f-trace">Trace ID</label>
+      <input id="f-trace" class="mono" placeholder="Search by trace ID, for example trc_1a2b3c4d" autocomplete="off" spellcheck="false">
+      <button class="btn small" type="button" id="log-all">Show all</button>
+      <button class="btn small primary" type="submit">Search</button>
+    </form>
+    <div class="chips" id="log-recent"></div>
+  </div>
+  <div class="console">
+    <div class="console-head"><span class="mono">server.log</span><span id="log-msg" role="status"></span></div>
+    <pre id="log-box"></pre>
+  </div>
+</section>
+
+</main>
+</div>
+
+<style>
+.overlay{position:fixed;inset:0;background:rgba(10,16,22,.55);display:none;align-items:flex-start;justify-content:center;padding:6vh 16px;overflow-y:auto}
+.overlay.on{display:flex}
+.modal{background:var(--surface);border:1px solid var(--line);border-radius:12px;width:100%;max-width:560px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.modal h2{font-size:18px;font-weight:600}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--raised);border-radius:8px;padding:10px 12px}
+.summary span{display:block;font-size:12px;color:var(--muted)}
+.summary b{font-weight:600;font-variant-numeric:tabular-nums}
+details.cond{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+details.cond summary{cursor:pointer;font-weight:500}
+.seg-row{display:grid;grid-template-columns:90px 1fr;align-items:center;gap:10px;margin-top:10px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg label{padding:5px 12px;font-size:13px;cursor:pointer;border-right:1px solid var(--line)}
+.seg label:last-child{border-right:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){background:var(--accent-soft);font-weight:600}
+.seg label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:-2px}
+.steps{display:flex;flex-direction:column;gap:0;border:1px solid var(--line);border-radius:8px}
+.step{display:grid;grid-template-columns:86px 1fr;gap:10px;padding:9px 12px;border-bottom:1px solid var(--line);align-items:center}
+.step:last-child{border-bottom:0}
+.step b{font-family:var(--mono);font-size:13px;font-weight:500}
+.modal .actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+</style>
+<style>
+/* visual layer: the supplied design system. One light theme by choice: indigo CTA, navy ink, thin display type, tabular money, pill buttons, hairline cards */
+body{font:300 15px/1.4 var(--sans);font-feature-settings:"ss01";color:var(--ink);background:var(--bg)}
+b,strong{font-weight:500}
+.num,.tile b,.summary b,td{font-feature-settings:"tnum","ss01";font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+main{padding:32px clamp(16px,4vw,48px) 64px}
+.view{max-width:1100px}
+.view.on{gap:24px}
+.view>header h1{font-size:32px;font-weight:300;letter-spacing:-.64px;line-height:1.1}
+.view>header p{margin-top:8px;font-size:16px;color:var(--ink2);max-width:70ch}
+/* gradient hero */
+.hero{position:relative;overflow:hidden;border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow1);padding:56px 40px 40px;display:flex;flex-direction:column;gap:16px;align-items:flex-start}
+.hero::before{content:"";position:absolute;inset:-30% -5% 38% -5%;filter:blur(36px);opacity:.9;background:radial-gradient(40% 90% at 8% 40%,#f5e9d4 0,transparent 70%),radial-gradient(34% 90% at 30% 30%,#ffb48a 0,transparent 70%),radial-gradient(34% 90% at 52% 45%,#c9b6ff 0,transparent 70%),radial-gradient(30% 90% at 72% 30%,#665efd 0,transparent 70%),radial-gradient(30% 90% at 92% 45%,#f06a9b 0,transparent 70%)}
+.hero::after{content:"";position:absolute;inset:30% 0 0 0;background:linear-gradient(to bottom,transparent,var(--surface) 55%)}
+.hero>*{position:relative;z-index:1}
+.hero h1{font-size:clamp(36px,5vw,56px);font-weight:300;letter-spacing:-1.4px;line-height:1.03;max-width:18ch}
+.hero p{font-size:16px;color:var(--ink2);max-width:60ch}
+.eyebrow{font-size:10px;font-weight:400;letter-spacing:.1px;line-height:1.15;text-transform:uppercase;background:var(--tag);color:var(--accent-deep);border-radius:9999px;padding:4px 8px}
+/* cards */
+.card{border-radius:12px;padding:32px;border-color:var(--line);box-shadow:var(--shadow1)}
+.card.scroll{padding:8px 24px}
+form.card{padding:24px}
+#v-brief h3{font-size:20px!important;font-weight:300;letter-spacing:-.2px;line-height:1.4;margin-bottom:8px}
+#v-brief .tile{box-shadow:none;border-radius:12px;padding:24px;background:var(--surface)}
+#v-brief .tile span{font-size:10px;letter-spacing:.1px;text-transform:uppercase;color:var(--muted)}
+#v-brief .tile b{font-size:22px!important;font-weight:300;letter-spacing:-.22px;line-height:1.1;margin:8px 0}
+#v-brief .tile.cream{background:var(--cream);border-color:var(--cream)}
+#v-brief .tile.featured{background:var(--dark);border-color:var(--dark);color:#fff}
+#v-brief .tile.featured span{color:#c9cbf5}
+/* buttons */
+.btn{border-radius:9999px;padding:8px 16px;font-size:16px;font-weight:400;line-height:1.25;background:var(--surface);border:1px solid var(--accent);color:var(--accent)}
+.btn:hover{background:var(--accent-soft);border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{background:var(--accent-deep);border-color:var(--accent-deep)}
+.btn.primary:active{background:var(--accent-press);border-color:var(--accent-press)}
+.btn.small{padding:8px 16px;font-size:14px;line-height:1}
+/* forms */
+label.f{font-size:13px;font-weight:400;letter-spacing:-.39px;color:var(--muted)}
+input,select{font-weight:300;border:1px solid var(--line-input);border-radius:6px;padding:8px 12px;min-height:40px;background:var(--surface)}
+input:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+:focus-visible{outline-color:var(--accent)}
+/* tables */
+th{font-size:13px;font-weight:400;letter-spacing:-.39px;color:var(--muted);padding:12px;border-bottom-color:var(--line)}
+td{font-size:14px;letter-spacing:-.42px;padding:14px 12px;border-bottom-color:var(--line)}
+td.mono,.mono{letter-spacing:0}
+.pill{font-size:12px;font-weight:400;padding:3px 10px;border-radius:9999px}
+.pill.plain{background:var(--raised);color:var(--muted);border:1px solid var(--line)}
+.link{color:var(--accent);text-decoration:none}
+.link:hover{text-decoration:underline}
+/* sidebar */
+.side{padding:24px 16px;gap:2px;border-right-color:var(--line);background:var(--surface)}
+.brand{font-size:20px;font-weight:400;letter-spacing:-.2px;padding:0 12px}
+.brand small{font-size:10px;font-weight:400;letter-spacing:.1px;color:var(--muted);margin-top:4px}
+.nav{border-radius:8px;padding:8px 12px;font-weight:300;color:var(--ink2)}
+.nav:hover{background:var(--raised)}
+.nav[aria-current="page"]{background:var(--accent-soft);color:var(--accent);font-weight:400}
+.nav .count{color:var(--muted)}
+.side .note{font-size:11px;padding:0 12px 12px}
+/* tiles */
+.tile{border-radius:12px;padding:24px;border-color:var(--line);box-shadow:var(--shadow1)}
+.tile b{font-size:26px;font-weight:300;letter-spacing:-.26px;line-height:1.12}
+.tile span{font-size:13px;letter-spacing:-.39px}
+/* network + log */
+.flow span{border-radius:9999px;background:var(--accent-soft);border-color:var(--tag);color:var(--accent-deep)}
+.attempt{border-radius:12px;border-color:var(--line);box-shadow:var(--shadow1)}
+.attempt>summary{padding:16px 24px}
+.attempt>summary b{font-weight:400}
+.call{padding:16px 24px}
+.lbl{font-size:10px;font-weight:400;letter-spacing:.1px}
+pre{border-radius:8px;padding:12px 16px}
+/* pay window */
+.overlay{background:rgba(13,37,61,.45)}
+.modal{border:0;border-radius:16px;padding:32px;gap:16px;box-shadow:var(--shadow2)}
+.modal h2{font-size:26px;font-weight:300;letter-spacing:-.26px;line-height:1.12}
+.summary{padding:16px;border-radius:8px;background:var(--raised);border:1px solid var(--line)}
+.summary b{font-weight:400;font-size:16px}
+details.cond{border-color:var(--line);border-radius:8px;padding:12px 16px}
+details.cond summary{font-weight:400}
+.seg{border-radius:9999px;border-color:var(--line-input)}
+.seg label{padding:6px 14px;border-right-color:var(--line-input)}
+.seg label:has(input:checked){background:var(--accent);color:#fff;font-weight:400}
+.steps{border-color:var(--line);border-radius:8px}
+.step{padding:12px 16px;border-bottom-color:var(--line)}
+
+/* brief lists */
+ul.plain{margin:16px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px;max-width:80ch}
+ul.plain li{padding-left:18px;position:relative}
+ul.plain li::before{content:"";position:absolute;left:0;top:.6em;width:6px;height:6px;border-radius:50%;background:var(--tag)}
+#v-brief .tile p{font-size:14px}
+/* dropdowns */
+select{appearance:none;-webkit-appearance:none;padding-right:38px;cursor:pointer;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%23533afd' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 14px center;text-overflow:ellipsis}
+select:hover{border-color:var(--accent)}
+/* invoice composer */
+.composer{display:flex;flex-direction:column;gap:20px;padding:32px!important}
+.composer-head h2{font-size:22px;font-weight:300;letter-spacing:-.22px;line-height:1.1}
+.composer-head p{margin-top:6px}
+.composer-row{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end}
+.composer .f{display:flex;flex-direction:column;gap:6px}
+.composer .seg label{padding:9px 18px;font-size:14px}
+.amount{display:flex;align-items:stretch;border:1px solid var(--line-input);border-radius:6px;background:var(--surface);overflow:hidden;width:240px;max-width:100%}
+.amount:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.amount-cur{display:flex;align-items:center;padding:0 12px;background:var(--raised);border-right:1px solid var(--line);font-size:13px;font-weight:400;color:var(--muted);letter-spacing:.2px}
+.amount input{border:0;border-radius:0;flex:1;font-size:18px;font-feature-settings:"tnum","ss01";letter-spacing:-.2px;min-height:42px;box-shadow:none!important}
+.composer .msg{min-height:0}
+.composer .msg:empty{display:none}
+.composer .msg.ok{align-self:flex-start;background:var(--good-soft);color:var(--good);border-radius:9999px;padding:4px 12px;font-size:13px}
+.composer .msg.err{align-self:flex-start;background:var(--bad-soft);color:var(--bad);border-radius:9999px;padding:4px 12px;font-size:13px}
+/* server log search + console */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.logbar{display:flex;flex-direction:column;gap:16px;padding:24px!important}
+.search{display:flex;align-items:center;gap:8px;border:1px solid var(--line-input);border-radius:9999px;padding:6px 6px 6px 16px;background:var(--surface)}
+.search:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.search svg{color:var(--muted);flex:none}
+.search input{flex:1;border:0;min-height:36px;padding:0 4px;box-shadow:none!important;background:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+.chip{display:inline-flex;gap:8px;align-items:center;border:1px solid var(--line);background:var(--raised);border-radius:9999px;padding:4px 12px;font:inherit;font-size:13px;color:var(--ink2);cursor:pointer}
+.chip .mono{font-size:12px;color:var(--accent-deep)}
+.chip:hover{border-color:var(--accent)}
+.chip.on{background:var(--accent-soft);border-color:var(--accent)}
+.console{border-radius:16px;background:var(--dark);box-shadow:var(--shadow2);overflow:hidden}
+.console-head{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 24px;border-bottom:1px solid rgba(255,255,255,.12);color:#c9cbf5;font-size:13px}
+#log-box{margin:0;border-radius:0!important;box-shadow:none;background:none;padding:20px 24px;min-height:180px;line-height:1.7;color:#e6e8fb}
+.l-ts{color:#9a9dd6}
+.l-ev{color:#ffd9a8}
+.l-trace{border:0;background:none;padding:0;font:inherit;color:#b9b9f9;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(185,185,249,.4)}
+.l-trace:hover{color:#fff}
+@media (max-width:560px){.search{flex-wrap:wrap;border-radius:16px;padding:10px}.search input{flex-basis:60%}}
+</style>
+<div class="overlay" id="overlay"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-title" id="modal"></div></div>
+
+<script>
+(function(){
+"use strict";
+var WEBHOOK_MS=30000, IST_MS=19800000;
+var MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+var CARDS=[
+  {id:"4242",label:"4242 – succeeds",num:"4242424242424242"},
+  {id:"0002",label:"0002 – declined",num:"4000000000000002",err:"card_declined"},
+  {id:"9995",label:"9995 – insufficient funds",num:"4000000000009995",err:"insufficient_funds"},
+  {id:"3155",label:"3155 – needs bank approval, customer abandons",num:"4000000000003155",action:true},
+  {id:"0259",label:"0259 – bank is slow, succeeds later",num:"4000000000000259",slow:true},
+  {id:"0341",label:"0341 – approved, then reversed by the bank",num:"4000000000000341",reversed:true}
+];
+var S,GEN=0;
+function fresh(){GEN++;S={inv:[],pay:[],tx:[],attempts:[],log:[],nInv:1001,nPay:3001,nTx:5001,nEvt:9001,nCh:7001,cond:{initiate:"allow",confirm:"allow",verify:"allow"},filter:"",modal:null};}
+fresh();
+
+var $=function(id){return document.getElementById(id);};
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function r2(x){return Math.round((x+1e-9)*100)/100;}
+function p2(n){return (n<10?"0":"")+n;}
+function fmt(n,cur){
+  if(cur==="JPY")return (n<0?"-":"")+"JPY "+Math.abs(n).toLocaleString("en-US",{maximumFractionDigits:0});
+  return (n<0?"-$":"$")+Math.abs(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function ist(d){var x=new Date(d.getTime()+IST_MS);return p2(x.getUTCDate())+" "+MON[x.getUTCMonth()]+", "+p2(x.getUTCHours())+":"+p2(x.getUTCMinutes())+":"+p2(x.getUTCSeconds());}
+function hex8(){var c="0123456789abcdef",s="";for(var i=0;i<8;i++)s+=c[Math.floor(Math.random()*16)];return s;}
+function card(id){for(var i=0;i<CARDS.length;i++)if(CARDS[i].id===id)return CARDS[i];return CARDS[0];}
+function findInv(id){return S.inv.filter(function(v){return v.id===id;})[0];}
+function findPay(id){return S.pay.filter(function(v){return v.id===id;})[0];}
+function findTx(payId){return S.tx.filter(function(v){return v.pay===payId;})[0];}
+
+function log(trace,event,fields){
+  var parts=[];for(var k in fields)parts.push(k+"="+fields[k]);
+  S.log.push({trace:trace,ts:new Date().toISOString(),event:event,fields:parts.join(" ")});
+}
+
+/* ---------- invoices ---------- */
+function createInvoice(e){
+  e.preventDefault();
+  var s=$("f-amount").value.trim(),a=Number(s),cur=curPick();
+  if(s===""||isNaN(a)||a<=0)return msg("inv-msg","Enter an invoice amount more than 0.","err");
+  if(cur==="JPY"&&Math.floor(a)!==a)return msg("inv-msg","JPY has no decimals. Enter a whole number.","err");
+  if(cur==="USD"&&r2(a)!==a)return msg("inv-msg","Use at most 2 decimal places.","err");
+  var inv={id:"INV-"+(S.nInv++),cur:cur,total:a,paid:0,refunded:0,amount_due:a,status:"sent"};
+  S.inv.push(inv);
+  $("f-amount").value="";
+  msg("inv-msg",inv.id+" created for "+fmt(a,cur)+".","ok");
+  render();
+}
+function curPick(){return $("f-cur-jpy").checked?"JPY":"USD";}
+function msg(id,text,kind){var m=$(id);m.textContent=text;m.className="msg "+(kind||"");}
+
+/* ---------- payment flow ---------- */
+function run(a){
+  var inv=findInv(a.inv),c=card(a.card),cond=S.cond,gen=GEN;
+  var trace="trc_"+hex8();
+  var at={trace:trace,inv:inv.id,t:new Date(),calls:[],retry:!!a.used,kind:"payment"};
+  a.used=true;S.attempts.unshift(at);
+  function call(path,kind,status,req,res){at.calls.push({t:new Date(),path:path,kind:kind,status:status,req:req,res:res});}
+  var p=null,pid=null,evt=null,tx=null;
+
+  // initiate
+  var req1={invoice_id:inv.id,amount:a.amount,currency:inv.cur,idempotency_key:a.key};
+  if(cond.initiate==="block"){call("POST /payments/initiate","blocked","Blocked",req1,null);}
+  else{
+    p=S.pay.filter(function(x){return x.key===a.key;})[0];
+    var replay=!!p;
+    if(!p&&inv.amount_due<=0){
+      var rj="TXN-"+(S.nTx++);
+      S.tx.push({id:rj,pay:null,inv:inv.id,cur:inv.cur,type:"Payment",amount:a.amount,charge:"-",status:"Failed",by:"initiate",trace:trace,t:new Date(),hook:null});
+      log(trace,"payment.initiate_rejected",{invoice:inv.id,reason:"invoice_already_paid",txn:rj});
+      if(cond.initiate==="timeout")call("POST /payments/initiate","timeout","Timeout",req1,null);
+      else call("POST /payments/initiate","fail","409 Conflict",req1,{error:"invoice_already_paid",invoice_id:inv.id,amount_due:r2(inv.amount_due)});
+    }else{
+    if(!p){
+      p={id:"pay_"+(S.nPay++),inv:inv.id,amount:a.amount,status:"initiated",charges:[],key:a.key,slow:false};
+      S.pay.push(p);
+      S.tx.push({id:"TXN-"+(S.nTx++),pay:p.id,inv:inv.id,cur:inv.cur,type:"Payment",amount:a.amount,charge:"-",status:"Pending",by:"-",trace:trace,t:new Date(),hook:null});
+    }
+    log(trace,replay?"payment.initiate_replayed":"payment.initiated",{payment:p.id,invoice:inv.id,amount:a.amount,currency:inv.cur,key:a.key});
+    var res1={payment_id:p.id,status:p.status,amount:a.amount,currency:inv.cur};
+    if(cond.initiate==="timeout")call("POST /payments/initiate","timeout","Timeout",req1,null);
+    else{call("POST /payments/initiate","ok",replay?"200 OK":"201 Created",req1,res1);pid=p.id;}
+    }
+  }
+  if(p)tx=findTx(p.id);
+
+  // confirm
+  var req2={payment_id:pid,payment_method:"card_"+c.id};
+  if(cond.confirm==="block"){call("POST /payments/confirm","blocked","Blocked",req2,null);}
+  else if(!pid){
+    log(trace,"payment.confirm_rejected",{reason:"missing_payment_id"});
+    call("POST /payments/confirm","fail","400 Bad Request",req2,{error:"payment_id is required"});
+  }else{
+    var st,res2,kind="ok";
+    if(c.action){
+      if(p.status!=="succeeded")p.status="requires_action";
+      log(trace,"payment.requires_action",{payment:p.id,reason:"bank_approval_needed"});
+      st="200 OK";res2={payment_id:p.id,status:"requires_action",next_action:"redirect_to_bank"};
+    }else if(c.err){
+      if(p.status!=="succeeded"){p.status="failed";tx.status="Failed";tx.by="confirm";}
+      log(trace,"payment.declined",{payment:p.id,reason:c.err,card_number:c.num,txn:tx.id});
+      st="402 Payment Required";kind="fail";res2={payment_id:p.id,status:"failed",error:c.err};
+      evt={type:"payment.failed",reason:c.err};
+    }else{
+      var ch="ch_"+(S.nCh++),minor=Math.round(a.amount*100);
+      p.charges.push(ch);p.slow=!!c.slow;
+      if(p.status!=="succeeded"){p.status="processing";tx.charge=ch;}
+      log(trace,"payment.charged",{payment:p.id,charge:ch,amount_minor:minor,currency:inv.cur,card:"****"+c.id});
+      st="200 OK";res2={payment_id:p.id,status:"processing",charge_id:ch,amount_charged_minor:minor,currency:inv.cur};
+      evt=c.reversed?{type:"payment.failed",reason:"reversed_by_bank",charge:ch}:{type:"payment.succeeded",charge:ch};
+    }
+    if(cond.confirm==="timeout")call("POST /payments/confirm","timeout","Timeout",req2,null);
+    else call("POST /payments/confirm",kind,st,req2,res2);
+  }
+
+  // verify
+  var path3="GET /payments/verify?payment_id="+(pid||"");
+  if(cond.verify==="block"){call(path3,"blocked","Blocked",null,null);}
+  else if(!pid){
+    log(trace,"payment.verify_rejected",{reason:"missing_payment_id"});
+    call(path3,"fail","400 Bad Request",null,{error:"payment_id is required"});
+  }else{
+    if(p.status==="failed"){
+      if(tx.status!=="Failed"){tx.status="Failed";tx.by="verify";}
+      log(trace,"payment.verified",{payment:p.id,status:"failed",txn:tx.id});
+    }else if(p.status==="succeeded"){
+      log(trace,"payment.verified",{payment:p.id,status:"succeeded",note:"already_recorded"});
+    }else if(p.status==="processing"&&p.slow){
+      log(trace,"payment.verified",{payment:p.id,status:"processing",note:"provider_still_pending"});
+    }else{
+      var before=inv.status;
+      inv.paid=inv.paid+p.amount;
+      inv.amount_due=inv.total-inv.paid;
+      inv.status=inv.amount_due<=0?"paid":"partially_paid";
+      p.status="succeeded";tx.status="Succeeded";tx.by="verify";
+      log(trace,"payment.verified",{payment:p.id,status:"succeeded",charge:p.charges.length?p.charges[p.charges.length-1]:"none",txn:tx.id});
+      log(trace,"invoice.updated",{invoice:inv.id,by:"verify",from:before,to:inv.status,amount_due:inv.amount_due.toFixed(2)});
+    }
+    var res3={payment_id:p.id,status:p.status,invoice_id:inv.id,invoice_status:inv.status,amount_due:r2(inv.amount_due)};
+    if(cond.verify==="timeout")call(path3,"timeout","Timeout",null,null);
+    else call(path3,"ok","200 OK",null,res3);
+  }
+
+  // webhook: the provider sends it about 30 seconds after it processed the card
+  if(evt){
+    evt.id="evt_"+(S.nEvt++);evt.payment=p.id;evt.amount=r2(a.amount);evt.trace=trace;evt.due=Date.now()+WEBHOOK_MS;
+    at.pending=evt;tx.hook={state:"pending",due:evt.due};
+    setTimeout(function(){if(gen===GEN)deliver(evt,at);},WEBHOOK_MS);
+  }
+  render();
+  return at;
+}
+
+function deliver(evt,at){
+  var p=findPay(evt.payment),inv=findInv(p.inv),tx=findTx(p.id);
+  var body={id:evt.id,type:evt.type,payment_id:evt.payment,charge_id:evt.charge||null,amount:evt.amount};
+  if(evt.reason)body.reason=evt.reason;
+  var res={received:true},before=inv.status;
+  log(evt.trace,"webhook.received",{event:evt.id,type:evt.type,payment:p.id});
+  if(evt.type==="payment.succeeded"){
+    if(tx.status==="Succeeded"){log(evt.trace,"webhook.confirmed",{event:evt.id,txn:tx.id,status:"succeeded"});}
+    else{
+      tx.status="Succeeded";tx.by="webhook";p.status="succeeded";p.slow=false;
+      inv.paid=inv.paid+evt.amount;
+      inv.amount_due=0;
+      inv.status="paid";
+      log(evt.trace,"webhook.corrected",{event:evt.id,txn:tx.id,status:"succeeded"});
+      log(evt.trace,"invoice.updated",{invoice:inv.id,by:"webhook",from:before,to:inv.status,amount_due:"0.00"});
+      res.updated=true;
+    }
+  }else{
+    if(tx.status==="Failed"){log(evt.trace,"webhook.confirmed",{event:evt.id,txn:tx.id,status:"failed"});}
+    else{
+      tx.status="Failed";tx.by="webhook";p.status="failed";
+      log(evt.trace,"webhook.corrected",{event:evt.id,txn:tx.id,status:"failed",reason:evt.reason});
+      res.updated=true;
+    }
+  }
+  tx.hook={state:"received",type:evt.type};
+  at.pending=null;
+  at.calls.push({t:new Date(),path:"WEBHOOK POST /webhooks/provider",kind:"hook",status:evt.type,req:body,res:res});
+  render();
+}
+
+function refund(invId,amt){
+  var inv=findInv(invId),trace="trc_"+hex8();
+  var at={trace:trace,inv:inv.id,t:new Date(),calls:[],kind:"refund"};S.attempts.unshift(at);
+  var req={invoice_id:inv.id,amount:amt,currency:inv.cur},out;
+  if(inv.paid<=0){
+    log(trace,"refund.rejected",{invoice:inv.id,reason:"nothing_paid"});
+    at.calls.push({t:new Date(),path:"POST /refunds",kind:"fail",status:"422 Unprocessable Entity",req:req,res:{error:"invoice has no payment to refund"}});
+    out={ok:false,text:"Refund rejected: nothing has been paid on "+inv.id+"."};
+  }else if(amt>inv.paid){
+    log(trace,"refund.rejected",{invoice:inv.id,reason:"exceeds_amount_paid"});
+    at.calls.push({t:new Date(),path:"POST /refunds",kind:"fail",status:"422 Unprocessable Entity",req:req,res:{error:"refund exceeds amount paid"}});
+    out={ok:false,text:"Refund rejected: it is more than the amount paid."};
+  }else{
+    var before=inv.status,id="TXN-"+(S.nTx++);
+    inv.refunded=inv.refunded+amt;
+    inv.status=inv.refunded>=inv.paid?"refunded":"partially_refunded";
+    S.tx.push({id:id,pay:null,inv:inv.id,cur:inv.cur,type:"Refund",amount:-amt,charge:"re_"+(S.nCh++),status:"Succeeded",by:"refund",trace:trace,t:new Date(),hook:null});
+    log(trace,"refund.succeeded",{invoice:inv.id,amount:amt,currency:inv.cur,txn:id});
+    log(trace,"invoice.updated",{invoice:inv.id,by:"refund",from:before,to:inv.status});
+    at.calls.push({t:new Date(),path:"POST /refunds",kind:"ok",status:"200 OK",req:req,res:{status:"succeeded",amount_refunded:amt,total_refunded:inv.refunded,invoice_status:inv.status}});
+    out={ok:true,text:"Refunded "+fmt(amt,inv.cur)+". "+inv.id+" is now "+INV_STATUS[inv.status][0]+"."};
+  }
+  out.trace=trace;render();return out;
+}
+
+/* ---------- rendering ---------- */
+var INV_STATUS={sent:["Sent","plain"],partially_paid:["Partially paid","warn"],paid:["Paid","good"],partially_refunded:["Partially refunded","info"],refunded:["Refunded","info"]};
+var TX_STATUS={"Pending":"warn","Succeeded":"good","Failed":"bad"};
+var CALL_KIND={ok:"good",fail:"bad",blocked:"plain",timeout:"warn",hook:"info"};
+function pill(text,kind){return '<span class="pill '+kind+'">'+esc(text)+'</span>';}
+function traceLink(t){return '<button class="link" type="button" data-trace="'+t+'">'+t+'</button>';}
+function hookCell(h){
+  if(!h)return '<span class="muted">none</span>';
+  if(h.state==="pending")return '<span class="pill warn" data-due="'+h.due+'">due in '+secs(h.due)+'s</span>';
+  return pill(h.type,h.type==="payment.succeeded"?"good":"bad");
+}
+function secs(due){return Math.max(0,Math.ceil((due-Date.now())/1000));}
+
+function renderInvoices(){
+  if(!S.inv.length){$("inv-table").innerHTML='<div class="empty">No invoices yet. Enter an amount and press Create invoice.</div>';return;}
+  var h='<table><thead><tr><th>Invoice</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Refunded</th><th class="num">Amount due</th><th>Status</th><th></th></tr></thead><tbody>';
+  S.inv.slice().reverse().forEach(function(v){
+    var st=INV_STATUS[v.status];
+    h+='<tr><td class="mono">'+v.id+'</td><td class="num">'+fmt(v.total,v.cur)+'</td><td class="num">'+fmt(v.paid,v.cur)+'</td><td class="num">'+fmt(v.refunded,v.cur)+'</td><td class="num">'+fmt(v.amount_due,v.cur)+'</td><td>'+pill(st[0],st[1])+'</td>'+
+      '<td><div style="display:flex;gap:6px;justify-content:flex-end"><button class="btn small primary" type="button" data-pay="'+v.id+'">Pay</button><button class="btn small" type="button" data-refund="'+v.id+'">Refund</button></div></td></tr>';
+  });
+  $("inv-table").innerHTML=h+'</tbody></table>';
+}
+function renderTx(){
+  var usd=0,jpy=0,ok=0,fail=0,ref=0,pend=0;
+  S.tx.forEach(function(t){
+    if(t.type==="Refund"){ref++;if(t.cur==="JPY")jpy+=t.amount;else usd+=t.amount;return;}
+    if(t.status==="Pending")pend++;
+    if(t.status==="Succeeded")ok++;
+    if(t.status==="Failed")fail++;
+    if(t.status==="Succeeded"||t.status==="Failed"){if(t.cur==="JPY")jpy+=t.amount;else usd+=t.amount;}
+  });
+  $("k-usd").textContent=fmt(r2(usd),"USD");$("k-jpy").textContent=fmt(jpy,"JPY");
+  $("k-pend").textContent=pend;$("k-ok").textContent=ok;$("k-fail").textContent=fail;$("k-ref").textContent=ref;
+  if(!S.tx.length){$("tx-table").innerHTML='<div class="empty">No transactions yet. Pay an invoice to see one here.</div>';return;}
+  var h='<table><thead><tr><th>Transaction</th><th>Time (IST)</th><th>Invoice</th><th>Type</th><th class="num">Amount</th><th>Status</th><th>Status set by</th><th>Charge ID</th><th>Webhook</th><th>Trace ID</th></tr></thead><tbody>';
+  S.tx.slice().reverse().forEach(function(t){
+    h+='<tr><td class="mono">'+t.id+'</td><td>'+ist(t.t)+'</td><td class="mono">'+t.inv+'</td><td>'+t.type+'</td><td class="num">'+fmt(t.amount,t.cur)+'</td><td>'+pill(t.status,TX_STATUS[t.status])+'</td><td>'+t.by+'</td><td class="mono">'+t.charge+'</td><td>'+hookCell(t.hook)+'</td><td>'+traceLink(t.trace)+'</td></tr>';
+  });
+  $("tx-table").innerHTML=h+'</tbody></table>';
+}
+function callHtml(c){
+  var h='<div class="call"><div class="call-head"><span class="path">'+esc(c.path)+'</span>'+pill(c.status,CALL_KIND[c.kind])+'<span class="muted mono">'+c.t.toISOString()+'</span></div>';
+  if(c.kind==="blocked")h+='<div class="muted" style="margin-top:4px">You blocked this call. It never reached the server.</div>';
+  if(c.kind==="timeout")h+='<div class="muted" style="margin-top:4px">The server processed this call, but the response was lost.</div>';
+  if(c.req)h+='<div class="lbl">'+(c.kind==="hook"?"Webhook body":"Request")+'</div><pre>'+esc(JSON.stringify(c.req,null,2))+'</pre>';
+  if(c.res)h+='<div class="lbl">Response</div><pre>'+esc(JSON.stringify(c.res,null,2))+'</pre>';
+  return h+'</div>';
+}
+function renderNet(){
+  var n=0;S.attempts.forEach(function(a){n+=a.calls.length;});$("n-net").textContent=n;
+  if(!S.attempts.length){$("net-list").innerHTML='<div class="card empty">No network calls yet. They appear when you pay or refund an invoice.</div>';return;}
+  var open={};$("net-list").querySelectorAll("details").forEach(function(d){open[d.dataset.t]=d.open;});
+  var h="";
+  S.attempts.forEach(function(a,i){
+    var isOpen=open[a.trace]===undefined?i===0:open[a.trace];
+    h+='<details class="attempt" data-t="'+a.trace+'"'+(isOpen?" open":"")+'><summary><b>'+(a.kind==="refund"?"Refund":(a.retry?"Retry":"Payment"))+' on '+a.inv+'</b>'+traceLink(a.trace)+'<span class="muted">'+a.calls.length+' call'+(a.calls.length===1?"":"s")+'</span>'+
+      (a.pending?'<span class="pill warn" data-due="'+a.pending.due+'">webhook due in '+secs(a.pending.due)+'s</span>':'')+'</summary>';
+    a.calls.forEach(function(c){h+=callHtml(c);});
+    h+='</details>';
+  });
+  $("net-list").innerHTML=h;
+}
+function renderLogs(){
+  var lines=S.log.filter(function(l){return !S.filter||l.trace.indexOf(S.filter)>=0;});
+  $("log-box").innerHTML=lines.length?lines.map(function(l){
+    return '<span class="l-ts">'+l.ts+'</span> INFO trace=<button class="l-trace" type="button" data-trace="'+l.trace+'">'+l.trace+'</button> <span class="l-ev">'+esc((l.event+"                          ").slice(0,25))+'</span>'+esc(l.fields);
+  }).join("\n"):'<span class="l-ts">'+(S.filter?"Nothing found for that trace ID.":"No log lines yet. They appear when you pay or refund an invoice.")+'</span>';
+  $("log-msg").textContent=S.filter?(lines.length+" line"+(lines.length===1?"":"s")+" for "+S.filter):(lines.length+" line"+(lines.length===1?"":"s")+", oldest first");
+  var chips=S.attempts.slice(0,6).map(function(a){
+    return '<button class="chip'+(S.filter===a.trace?" on":"")+'" type="button" data-trace="'+a.trace+'"><span class="mono">'+a.trace+'</span>'+(a.kind==="refund"?"Refund":(a.retry?"Retry":"Payment"))+' on '+a.inv+'</button>';
+  }).join("");
+  $("log-recent").innerHTML=chips?'<span class="muted">Recent</span>'+chips:'<span class="muted">Recent trace IDs will be listed here.</span>';
+}
+function render(){
+  renderInvoices();renderTx();renderNet();renderLogs();
+  $("n-inv").textContent=S.inv.length;$("n-tx").textContent=S.tx.length;$("n-log").textContent=S.log.length;
+  if(S.modal&&S.modal.mode==="result")renderModal();
+}
+function show(name){
+  document.querySelectorAll(".nav").forEach(function(b){if(b.dataset.view===name)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
+  document.querySelectorAll(".view").forEach(function(v){v.classList.toggle("on",v.id==="v-"+name);});
+  window.scrollTo(0,0);
+}
+function openTrace(t){closeModal();S.filter=t;$("f-trace").value=t;renderLogs();show("logs");}
+
+/* ---------- modal ---------- */
+function seg(name){
+  var v=S.cond[name],h='<div class="seg-row"><span>'+name.charAt(0).toUpperCase()+name.slice(1)+'</span><div class="seg" role="radiogroup" aria-label="'+name+'">';
+  [["allow","Allow"],["block","Block"],["timeout","Timeout"]].forEach(function(o){
+    h+='<label><input type="radio" name="c-'+name+'" id="c-'+name+'-'+o[0]+'" value="'+o[0]+'"'+(v===o[0]?" checked":"")+'>'+o[1]+'</label>';
+  });
+  return h+'</div></div>';
+}
+function summary(inv){
+  var st=INV_STATUS[inv.status];
+  return '<div class="summary"><div><span>Total</span><b>'+fmt(inv.total,inv.cur)+'</b></div><div><span>Amount due</span><b>'+fmt(inv.amount_due,inv.cur)+'</b></div><div><span>Status</span>'+pill(st[0],st[1])+'</div></div>';
+}
+function renderModal(){
+  var m=S.modal;if(!m){$("overlay").classList.remove("on");return;}
+  var inv=findInv(m.inv),h="";
+  if(m.mode==="pay"){
+    var active=S.cond.initiate!=="allow"||S.cond.confirm!=="allow"||S.cond.verify!=="allow";
+    h='<h2 id="m-title">Pay '+inv.id+'</h2>'+summary(inv)+
+      '<div class="row"><label class="f" for="m-amount" style="flex:1;min-width:140px">Amount to pay ('+inv.cur+')<input id="m-amount" inputmode="decimal" autocomplete="off" value="'+(inv.amount_due>0?(inv.cur==="JPY"?inv.amount_due:inv.amount_due.toFixed(2)):"")+'"></label>'+
+      '<label class="f" for="m-card" style="flex:2;min-width:220px">Test card<select id="m-card">'+CARDS.map(function(c){return '<option value="'+c.id+'">'+c.label+'</option>';}).join("")+'</select></label></div>'+
+      '<details class="cond"'+(active?" open":"")+'><summary>Network conditions'+(active?' '+pill("changed","warn"):'')+'</summary><p class="muted" style="font-size:13px;margin-top:6px">Block: the call never reaches the server. Timeout: the server processes it but the response is lost. These stay set until you change them.</p>'+seg("initiate")+seg("confirm")+seg("verify")+'</details>'+
+      '<div class="msg err" id="m-msg" role="alert"></div>'+
+      '<div class="actions"><button class="btn" type="button" data-m="close">Cancel</button><button class="btn primary" type="button" data-m="pay">Pay now</button></div>';
+  }else if(m.mode==="result"){
+    var at=m.attempt,names=["initiate","confirm","verify"];
+    h='<h2 id="m-title">'+(at.retry?"Retry":"Payment")+' on '+inv.id+'</h2>'+summary(inv)+
+      '<div>Trace ID '+traceLink(at.trace)+'</div><div class="steps">';
+    at.calls.forEach(function(c,i){
+      var name=c.kind==="hook"?"webhook":names[i];
+      h+='<div class="step"><b>'+name+'</b><div>'+pill(c.status,CALL_KIND[c.kind])+(c.res&&c.res.status?' <span class="muted mono">status: '+esc(c.res.status)+'</span>':'')+(c.res&&c.res.error?' <span class="muted mono">'+esc(c.res.error)+'</span>':'')+'</div></div>';
+    });
+    if(at.pending)h+='<div class="step"><b>webhook</b><div><span class="pill warn" data-due="'+at.pending.due+'">due in '+secs(at.pending.due)+'s</span> <span class="muted">You can close this and keep working.</span></div></div>';
+    else if(!at.calls.some(function(c){return c.kind==="hook";}))h+='<div class="step"><b>webhook</b><div class="muted">None. The provider never processed a card for this attempt.</div></div>';
+    h+='</div><div class="actions"><button class="btn" type="button" data-m="retry">Retry with same idempotency key</button><button class="btn" type="button" data-m="net">View network calls</button><button class="btn primary" type="button" data-m="close">Close</button></div>';
+  }else{
+    h='<h2 id="m-title">Refund '+inv.id+'</h2>'+summary(inv)+
+      '<div class="summary" style="grid-template-columns:repeat(2,1fr)"><div><span>Paid</span><b>'+fmt(inv.paid,inv.cur)+'</b></div><div><span>Refunded so far</span><b>'+fmt(inv.refunded,inv.cur)+'</b></div></div>'+
+      '<label class="f" for="m-amount">Refund amount ('+inv.cur+')<input id="m-amount" inputmode="decimal" autocomplete="off"></label>'+
+      '<div class="msg '+(m.kind||"")+'" id="m-msg" role="status">'+(m.text?esc(m.text)+' Trace ID '+traceLink(m.trace):'')+'</div>'+
+      '<div class="actions"><button class="btn" type="button" data-m="close">Close</button><button class="btn primary" type="button" data-m="refund">Refund</button></div>';
+  }
+  $("modal").innerHTML=h;$("overlay").classList.add("on");
+}
+function openModal(mode,invId){S.modal={mode:mode,inv:invId};renderModal();var a=$("m-amount");if(a)a.focus();}
+function closeModal(){S.modal=null;renderModal();}
+function payFromModal(){
+  var inv=findInv(S.modal.inv),s=$("m-amount").value.trim(),amt=Number(s);
+  if(s===""||isNaN(amt)||amt<=0){$("m-msg").textContent="Enter an amount more than 0.";return;}
+  var a={inv:inv.id,amount:amt,card:$("m-card").value,key:"idem_"+hex8()};
+  var at=run(a);
+  S.modal={mode:"result",inv:inv.id,params:a,attempt:at};renderModal();
+}
+
+/* ---------- wiring ---------- */
+document.addEventListener("click",function(e){
+  var t=e.target.closest("[data-view],[data-go],[data-pay],[data-refund],[data-trace],[data-m]");
+  if(!t)return;
+  if(t.dataset.view)show(t.dataset.view);
+  else if(t.dataset.go)show(t.dataset.go);
+  else if(t.dataset.pay)openModal("pay",t.dataset.pay);
+  else if(t.dataset.refund)openModal("refund",t.dataset.refund);
+  else if(t.dataset.trace){e.preventDefault();openTrace(t.dataset.trace);}
+  else if(t.dataset.m==="close")closeModal();
+  else if(t.dataset.m==="pay")payFromModal();
+  else if(t.dataset.m==="retry"){S.modal.attempt=run(S.modal.params);renderModal();}
+  else if(t.dataset.m==="net"){closeModal();show("network");}
+  else if(t.dataset.m==="refund"){
+    var s=$("m-amount").value.trim(),amt=Number(s);
+    if(s===""||isNaN(amt)||amt<=0){S.modal.text="";$("m-msg").className="msg err";$("m-msg").textContent="Enter a refund amount more than 0.";return;}
+    var out=refund(S.modal.inv,amt);
+    S.modal.text=out.text;S.modal.kind=out.ok?"ok":"err";S.modal.trace=out.trace;renderModal();
+  }
+});
+$("modal").addEventListener("change",function(e){
+  var m=/^c-(initiate|confirm|verify)$/.exec(e.target.name||"");
+  if(m)S.cond[m[1]]=e.target.value;
+});
+$("overlay").addEventListener("click",function(e){if(e.target===$("overlay"))closeModal();});
+document.addEventListener("keydown",function(e){if(e.key==="Escape"&&S.modal)closeModal();});
+$("inv-form").addEventListener("submit",createInvoice);
+$("inv-form").addEventListener("change",function(e){if(e.target.name==="f-cur"){var c=curPick();$("f-cur-label").textContent=c;$("f-amount").placeholder=c==="JPY"?"0":"0.00";}});
+$("log-form").addEventListener("submit",function(e){e.preventDefault();S.filter=$("f-trace").value.trim();renderLogs();});
+$("log-all").addEventListener("click",function(){S.filter="";$("f-trace").value="";renderLogs();});
+$("reset-btn").addEventListener("click",function(){fresh();$("f-trace").value="";msg("inv-msg","Sandbox reset. Everything is empty.","ok");closeModal();render();show("invoices");});
+setInterval(function(){document.querySelectorAll("[data-due]").forEach(function(el){var s=secs(Number(el.dataset.due));el.textContent=(el.textContent.indexOf("webhook")===0?"webhook due in ":"due in ")+s+"s";});},1000);
+render();
+})();
+</script>
+</body>
+</html>
